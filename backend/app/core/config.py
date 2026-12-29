@@ -1,7 +1,10 @@
 from functools import lru_cache
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_DEV_ENVIRONMENTS = {"development", "dev", "local", "test", "testing"}
+_INSECURE_DEFAULT_SECRETS = {"", "change-me-in-production", "changeme", "secret"}
 
 
 class Settings(BaseSettings):
@@ -35,6 +38,15 @@ class Settings(BaseSettings):
         if isinstance(v, str) and v.startswith("postgresql://"):
             return v.replace("postgresql://", "postgresql+psycopg://", 1)
         return v
+
+    @model_validator(mode="after")
+    def _validate_production_secret_key(self) -> "Settings":
+        if self.ENVIRONMENT.strip().lower() not in _DEV_ENVIRONMENTS:
+            if self.SECRET_KEY.strip() in _INSECURE_DEFAULT_SECRETS or len(self.SECRET_KEY.strip()) < 32:
+                raise ValueError(
+                    "SECRET_KEY must be set to a strong random value (>= 32 chars) when ENVIRONMENT is not development/test."
+                )
+        return self
 
 
 @lru_cache
